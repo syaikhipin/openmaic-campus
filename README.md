@@ -17,6 +17,13 @@ Models (see `openmaic.yml`): `deepseek-v4.1-flash` for course generation
 (fallback `glm-5.3-flash`), `glm-5.3-flash` for the workbench agent,
 browser-native TTS/ASR. Image, video and web search are off.
 
+Identity: multi-user mode (`OWNER_SINGLE_USER=false`) — each browser is
+its own anonymous owner with its own course library, behind the shared
+`ACCESS_CODE` gate. Everyone holding the code spends the server's
+Opencode Go quota. Course publishing refuses anonymous owners, so
+publishing is unavailable in this mode; true accounts would need a host
+auth method (see upstream hosting docs).
+
 ## Coolify setup
 
 1. New resource → Docker Compose → public git repository, this repo,

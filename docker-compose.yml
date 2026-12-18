@@ -22,7 +22,9 @@ services:
       - '3000'
     environment:
       - DATABASE_URL=postgres://openmaic:${POSTGRES_PASSWORD}@postgres:5432/openmaic
-      - OWNER_SINGLE_USER=true
+      # Multi-user mode: one anonymous owner (own course library) per
+      # browser, behind the ACCESS_CODE gate below.
+      - OWNER_SINGLE_USER=${OWNER_SINGLE_USER:-false}
       - ACCESS_CODE=${ACCESS_CODE}
       - OPENMAIC_SECRET_KEY=${OPENMAIC_SECRET_KEY}
       - OPENCODE_API_KEY=${OPENCODE_API_KEY:-paste-real-key-in-coolify}
