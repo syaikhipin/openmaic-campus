@@ -17,35 +17,32 @@ Models (see `openmaic.yml`): `deepseek-v4.1-flash` for course generation
 (fallback `glm-5.3-flash`), `glm-5.3-flash` for the workbench agent,
 browser-native TTS/ASR. Image, video and web search are off.
 
-Identity: real GitHub accounts. oauth2-proxy is the public entry point;
-it signs users in with GitHub and forwards the OAuth access token,
-which OpenMAIC's campus-fork host auth method verifies against
-GitHub's API (owner ids `user:gh:<id>`). Every verified account may
-publish; `ADMIN_GITHUB_LOGINS` grants admin; `ALLOWED_GITHUB_LOGINS`
-is the invite list (enforced at the gateway and in the app). Everyone
-signed in spends the server's Opencode Go quota, so the invite list is
-the quota guard. Anonymous libraries from the pre-accounts phase claim
-into the account on first sign-in from the same browser.
+Identity: local username/password accounts (the GitHub gateway was
+retired at the owner's request after his GitHub sign-in failed). The
+campus fork verifies signed session cookies against a Postgres users
+table (scrypt password hashes; password changes revoke other
+sessions). Sign in at `/login`; admins create and delete accounts at
+`/admin/users` — there is no public registration, so the account list
+is the quota guard for the server's Opencode Go quota. Every account
+may publish. The first admin is seeded from `ADMIN_USERNAME` /
+`ADMIN_PASSWORD` at boot. Owner ids are `user:local:<username>`.
 
 ## Coolify setup
 
 1. New resource → Docker Compose → public git repository, this repo,
    server `campus-pc`.
-2. Domain: `https://openmaic.arifin.uk` on the `oauth2-proxy` service
-   (port 4180). The DNS record must point at the campus origin
-   (147.163.7.33, proxied) like other campus-pc subdomains.
+2. Domain: `https://openmaic.arifin.uk` on the `openmaic` service
+   (port 3000). Public routing runs through the `sumopod-coolify`
+   Cloudflare Tunnel: a proxied tunnel DNS record plus an ingress
+   route on the VPS to `https://100.102.144.57:443` (campus-pc).
 3. Environment variables:
    - `POSTGRES_PASSWORD` — letters and digits only
    - `OPENMAIC_SECRET_KEY` — `openssl rand -base64 32`
    - `OPENCODE_API_KEY` — the Opencode Go key; the placeholder boots the
      app, course generation works once the real key is in place
-   - `OAUTH2_PROXY_CLIENT_ID` / `OAUTH2_PROXY_CLIENT_SECRET` — the
-     "OpenMAIC Campus" GitHub OAuth App (callback
-     `https://openmaic.arifin.uk/oauth2/callback`)
-   - `OAUTH2_PROXY_COOKIE_SECRET` — 32-byte base64 secret
-   - `ALLOWED_GITHUB_LOGINS` / `ADMIN_GITHUB_LOGINS` — comma-separated
-     GitHub logins (default `syaikhipin`)
-   - `ACCESS_CODE` — keep during staging, empty at cutover
+   - `ADMIN_USERNAME` / `ADMIN_PASSWORD` — first admin account, seeded
+     once at boot; change the password in the UI after first sign-in
+   - `ACCESS_CODE` — leave empty (gate off; accounts are the gate)
 4. Enable "Preserve repository during deployment" (the `openmaic.yml`
    bind mount needs the repo file present).
 5. Deploy. First build compiles the Next.js app and takes a while.
