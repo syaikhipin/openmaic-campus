@@ -1,31 +1,45 @@
-# OpenMAIC on campus-pc, managed by Coolify.
+# OpenMAIC on campus-pc, managed by Coolify — accounts phase.
 #
-# Coolify builds the app straight from the pinned upstream commit, routes
-# https://openmaic.arifin.uk to the `openmaic` service (port 3000) through
-# its Traefik proxy, and supplies every ${VAR} below from the service's
-# environment variables in the Coolify UI. No host ports are published.
+# Coolify builds the app from the pinned campus fork commit
+# (syaikhipin/OpenMAIC: upstream v1.6.1 + GitHub account auth patch),
+# routes https://openmaic.arifin.uk to the `oauth2-proxy` service
+# (port 4180) through its Traefik proxy, and supplies every ${VAR}
+# below from the service's environment variables in the Coolify UI.
+# oauth2-proxy signs users in with GitHub and proxies to `openmaic`
+# (3000, internal only); OpenMAIC verifies the forwarded GitHub access
+# token against GitHub's API. No host ports are published.
 #
 # Required Coolify env vars:
-#   ACCESS_CODE          shared code visitors must enter (single-user mode)
 #   POSTGRES_PASSWORD    letters+digits only (inserted into DATABASE_URL)
 #   OPENMAIC_SECRET_KEY  stable instance secret (openssl rand -base64 32)
-#   OPENCODE_API_KEY     Julio's Opencode Go key (placeholder boots the app;
-#                        generation works once the real key is pasted)
+#   OPENCODE_API_KEY     Julio's Opencode Go key
+#   OAUTH2_PROXY_CLIENT_ID / OAUTH2_PROXY_CLIENT_SECRET  GitHub OAuth App
+#   OAUTH2_PROXY_COOKIE_SECRET   32-byte base64 cookie secret
+#   ALLOWED_GITHUB_LOGINS        invite list (default syaikhipin)
+#   ADMIN_GITHUB_LOGINS          admin list (default syaikhipin)
+# ACCESS_CODE stays during staging; empty it at cutover.
+
+#   OAUTH2_PROXY_COOKIE_SECRET   32-byte base64 cookie secret
+#   ALLOWED_GITHUB_LOGINS        invite list (default syaikhipin)
+#   ADMIN_GITHUB_LOGINS          admin list (default syaikhipin)
+# ACCESS_CODE stays during staging; empty it at cutover.
 
 services:
   openmaic:
     build:
-      context: https://github.com/THU-MAIC/OpenMAIC.git#e46807bdde9862cf815f88869c0b81ecfa7efb33
+      context: https://github.com/syaikhipin/OpenMAIC.git#cc9fc4424295e559d6fe75e837f4ee1d02de592f
       args:
         - NEXT_PUBLIC_WORKBENCH_ENABLED=true
     expose:
       - '3000'
     environment:
       - DATABASE_URL=postgres://openmaic:${POSTGRES_PASSWORD}@postgres:5432/openmaic
-      # Multi-user mode: one anonymous owner (own course library) per
-      # browser, behind the ACCESS_CODE gate below.
-      - OWNER_SINGLE_USER=${OWNER_SINGLE_USER:-false}
-      - ACCESS_CODE=${ACCESS_CODE}
+      - OWNER_SINGLE_USER=false
+      - OPENMAIC_GITHUB_AUTH=true
+      - OWNER_ANONYMOUS_PREMINT=false
+      - ALLOWED_GITHUB_LOGINS=${ALLOWED_GITHUB_LOGINS:-syaikhipin}
+      - ADMIN_GITHUB_LOGINS=${ADMIN_GITHUB_LOGINS:-syaikhipin}
+      - ACCESS_CODE=${ACCESS_CODE:-}
       - OPENMAIC_SECRET_KEY=${OPENMAIC_SECRET_KEY}
       - OPENCODE_API_KEY=${OPENCODE_API_KEY:-paste-real-key-in-coolify}
       - TRUST_PROXY_HEADERS=true
@@ -40,6 +54,31 @@ services:
         condition: service_started
     restart: unless-stopped
     stop_grace_period: 30s
+
+  oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.8.1
+    expose:
+      - '4180'
+    environment:
+      - OAUTH2_PROXY_PROVIDER=github
+      - OAUTH2_PROXY_CLIENT_ID=${OAUTH2_PROXY_CLIENT_ID}
+      - OAUTH2_PROXY_CLIENT_SECRET=${OAUTH2_PROXY_CLIENT_SECRET}
+      - OAUTH2_PROXY_COOKIE_SECRET=${OAUTH2_PROXY_COOKIE_SECRET}
+      - OAUTH2_PROXY_COOKIE_SECURE=true
+      - OAUTH2_PROXY_COOKIE_SAMESITE=lax
+      - OAUTH2_PROXY_REVERSE_PROXY=true
+      - OAUTH2_PROXY_HTTP_ADDRESS=0.0.0.0:4180
+      - OAUTH2_PROXY_UPSTREAMS=http://openmaic:3000/
+      - OAUTH2_PROXY_REDIRECT_URL=https://openmaic.arifin.uk/oauth2/callback
+      - OAUTH2_PROXY_PASS_ACCESS_TOKEN=true
+      - OAUTH2_PROXY_PASS_USER_HEADERS=true
+      - OAUTH2_PROXY_SET_XAUTHREQUEST=true
+      - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true
+      - OAUTH2_PROXY_EMAIL_DOMAINS=*
+      - OAUTH2_PROXY_GITHUB_USER=${ALLOWED_GITHUB_LOGINS:-syaikhipin}
+    depends_on:
+      - openmaic
+    restart: unless-stopped
 
   postgres:
     image: postgres:16
@@ -57,8 +96,6 @@ services:
       - openmaic-postgres:/var/lib/postgresql/data
     restart: unless-stopped
 
-  # Header proxy: injects x-opencode-session + browser UA + the real
-  # Opencode Go key. OpenMAIC's openai-compatible transport cannot.
   ocproxy:
     build:
       context: ./ocproxy
