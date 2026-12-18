@@ -20,13 +20,14 @@ providers:
     preset: browser-native
 
 slots:
-  # Fast long-context default for course generation, GLM flash as fallback.
+  # DeepSeek flash for everything (owner's call, 2026-12-18).
   llm:
     model: opencode:deepseek-v4.1-flash
-    fallback: opencode:glm-5.3-flash
-  # Workbench agent needs tool calling (verified on glm-5.3-flash).
+    fallback: opencode:deepseek-v4.1-flash
+  # Workbench agent: tool calling verified on deepseek-v4.1-flash
+  # through the ocproxy sidecar (2026-12-18).
   agent:
-    model: opencode:glm-5.3-flash
+    model: opencode:deepseek-v4.1-flash
     api: openai-completions
   # Narration / voice input run in the visitor's browser, no key needed.
   tts: browser-tts
