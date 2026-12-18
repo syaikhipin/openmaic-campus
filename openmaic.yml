@@ -1,0 +1,41 @@
+# OpenMAIC model configuration for the campus-pc deployment.
+# All chat runs on Julio's Opencode Go subscription through the ocproxy
+# sidecar (adds the x-opencode-session header + browser UA the Go endpoint
+# requires). The real key lives only in the Coolify environment variable
+# OPENCODE_API_KEY; this file references it as ${OPENCODE_API_KEY}.
+
+providers:
+  opencode:
+    preset: openai-compatible
+    baseUrl: http://ocproxy:8791/v1
+    apiKey: ${OPENCODE_API_KEY}
+    models:
+      - deepseek-v4.1-flash
+      - glm-5.3-flash
+      - glm-5.3
+      - mimo-v2.6-flash
+  browser-tts:
+    preset: browser-native-tts
+  browser-asr:
+    preset: browser-native
+
+slots:
+  # Fast long-context default for course generation, GLM flash as fallback.
+  llm:
+    model: opencode:deepseek-v4.1-flash
+    fallback: opencode:glm-5.3-flash
+  # Workbench agent needs tool calling (verified on glm-5.3-flash).
+  agent:
+    model: opencode:glm-5.3-flash
+    api: openai-completions
+  # Narration / voice input run in the visitor's browser, no key needed.
+  tts: browser-tts
+  asr: browser-asr
+  # No image/video/search provider on this deployment.
+  image: null
+  video: null
+  webSearch: null
+  # webFetch omitted: the builtin reader stays available.
+
+lock: all
+allowUserKeys: false
